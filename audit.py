@@ -15,6 +15,7 @@ import time
 from pathlib import Path
 
 import ui
+from privacy import check_private_file, ensure_private_dir, write_private_text
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)
@@ -115,31 +116,17 @@ def list_ifaces():
 
 def restore_iface(iface, protected=()):
     interfaces = list_ifaces()
-    monitors = [name for name, kind in interfaces.items() if kind == "monitor"]
-    protected = set(protected)
-    if iface not in interfaces:
-        candidates = [name for name in monitors if name not in protected]
-        if len(candidates) == 1:
-            only = candidates[0]
-            ui.warn(f"không thấy {iface}, đưa {only} về managed mode")
-            subprocess.run(["ip", "link", "set", only, "down"], check=False)
-            subprocess.run(["iw", "dev", only, "set", "type", "managed"], check=False)
-            subprocess.run(["ip", "link", "set", only, "up"], check=False)
-        elif candidates:
-            ui.warn(f"không thấy {iface}, còn monitor iface: {', '.join(candidates)} — kiểm tra `iw dev`")
-        elif monitors:
-            ui.warn(f"không thấy {iface}; giữ nguyên monitor iface có sẵn: {', '.join(monitors)}")
+    # Không suy đoán quyền sở hữu từ danh sách giao diện mới xuất hiện.
+    if iface in protected:
         return
-    for name in monitors:
-        if name == iface or name in protected:
-            continue
-        subprocess.run(["ip", "link", "set", name, "down"], check=False)
-        subprocess.run(["iw", "dev", name, "del"], check=False)
+    if iface not in interfaces:
+        ui.warn(f"Không thấy {iface}. Giữ nguyên các giao diện khác.")
+        return
     if interfaces[iface] == "monitor":
         ui.info(f"đưa {iface} về managed mode")
         subprocess.run(["ip", "link", "set", iface, "down"], check=False)
         subprocess.run(["iw", "dev", iface, "set", "type", "managed"], check=False)
-    subprocess.run(["ip", "link", "set", iface, "up"], check=False)
+        subprocess.run(["ip", "link", "set", iface, "up"], check=False)
 
 
 def scan():
@@ -271,7 +258,10 @@ def filter_hash(hashfiles, bssid):
         return None
     base = hashfiles[0]
     output = base.with_name(f"{base.stem}-target.hc22000")
-    output.write_text("\n".join(kept) + "\n", encoding="utf-8", newline="\n")
+    try:
+        write_private_text(output, "\n".join(kept) + "\n")
+    except OSError as exc:
+        ui.fail(f"Không ghi đè hoặc thay đổi tệp cũ. {exc}")
     return output
 
 
@@ -289,13 +279,8 @@ def combine_hashes(hashfiles):
 
 
 def capture(ap, iface, pmkid_minutes, hs_seconds, protected, all_channels=False):
-    CAPTURES.mkdir(exist_ok=True)
-    try:
-        os.chmod(CAPTURES, 0o700)
-    except OSError:
-        pass
     ui.rule(f"mục tiêu: {ap['ssid']} | {ap['bssid']} | kênh {ap['chan']}")
-    ui.warn("WiFi của máy sẽ ngắt tạm thời trong lúc capture, tự bật lại sau.")
+    ui.warn("WiFi có thể bị ngắt. Hãy kiểm tra kết nối sau khi kết thúc.")
     before = snapshot_hashes()
 
     ui.rule("[1/2] capture PMKID + EAPOL bằng hcxdumptool (một phiên)")
@@ -330,43 +315,6 @@ def capture(ap, iface, pmkid_minutes, hs_seconds, protected, all_channels=False)
     raws = new_hashes(before)
     target = filter_hash(raws, ap["bssid"])
     return target, raws
-
-
-def nm_active():
-    if not shutil.which("systemctl"):
-        return False
-    status = subprocess.run(
-        ["systemctl", "is-active", "NetworkManager"],
-        capture_output=True,
-        text=True,
-        errors="replace",
-    )
-    return status.stdout.strip() == "active"
-
-
-def restore_network(was_active):
-    if not was_active or nm_active():
-        return
-    ui.info("bật lại NetworkManager")
-    subprocess.run(["systemctl", "start", "NetworkManager"], check=False)
-
-
-def return_ownership():
-    if os.geteuid() != 0:
-        return
-    uid, gid = os.environ.get("SUDO_UID"), os.environ.get("SUDO_GID")
-    if not uid or not gid:
-        return
-    targets = [CAPTURES, ROOT / "cracked.potfile"]
-    for target in targets:
-        if not target.exists():
-            continue
-        paths = [target, *target.rglob("*")] if target.is_dir() else [target]
-        for path in paths:
-            try:
-                os.chown(path, int(uid), int(gid))
-            except OSError:
-                pass
 
 
 def crack(hashfile, args):
@@ -422,7 +370,6 @@ def main():
     if not check_hashcat_backend():
         sys.exit(1)
 
-    nm_was_active = nm_active()
     iface = args.iface or detect_iface()
     if not iface:
         ui.fail("không thấy card WiFi managed — kiểm tra `iw dev` hoặc dùng --iface")
@@ -448,6 +395,12 @@ def main():
         if answer not in ("y", "yes", "có", "co"):
             sys.exit("[*] huỷ")
 
+    try:
+        ensure_private_dir(CAPTURES)
+        check_private_file(ROOT / "cracked.potfile")
+    except OSError as exc:
+        ui.fail(f"Không thể bảo vệ dữ liệu đầu ra. {exc}")
+
     protected = {name for name, kind in list_ifaces().items() if kind == "monitor"}
     hashfiles, failed = [], []
     try:
@@ -469,8 +422,6 @@ def main():
                 ui.warn("không bắt được PMKID/handshake. Gợi ý: đứng gần AP hơn, thử kênh khác, hoặc chờ client reconnect.")
     finally:
         restore_iface(iface, protected)
-        restore_network(nm_was_active)
-        return_ownership()
 
     if len(targets) > 1:
         ui.info(f"capture xong: {len(hashfiles)}/{len(targets)} mục tiêu có hash")
@@ -486,10 +437,7 @@ def main():
         crackfile = combine_hashes(hashfiles)
         ui.info(f"gộp {len(hashfiles)} hash mục tiêu → {crackfile.name}")
 
-    try:
-        crack(crackfile, args)
-    finally:
-        return_ownership()
+    crack(crackfile, args)
 
 
 if __name__ == "__main__":

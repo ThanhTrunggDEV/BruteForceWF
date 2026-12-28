@@ -3,7 +3,6 @@
 try:
     from rich import box
     from rich.console import Console
-    from rich.panel import Panel
     from rich.table import Table
     from rich.text import Text
 
@@ -146,24 +145,6 @@ def plan(stages, hashcat):
             print(f"    $ {command_line}")
 
 
-def results(found, essids, total):
-    if not console:
-        print(f"\n[+] ĐÃ BẺ ĐƯỢC {len(found)}/{total} hash")
-        for digest, plaintext in found.items():
-            print(f"    SSID: {essids.get(digest, '?')}  |  pass: {plaintext}")
-        return
-    table = Table(box=box.SIMPLE, show_header=True, header_style="bold", pad_edge=False)
-    table.add_column("SSID", style="bold")
-    table.add_column("Mật khẩu", style="bold green")
-    for digest, plaintext in found.items():
-        table.add_row(Text(essids.get(digest, "?")), Text(plaintext))
-    grid = Table.grid()
-    grid.add_row(Text(f"ĐÃ BẺ ĐƯỢC {len(found)}/{total} hash", style="bold green"))
-    grid.add_row(table)
-    console.print()
-    console.print(Panel(
-        grid,
-        border_style="green",
-        title=Text("KẾT QUẢ", style="bold green"),
-        title_align="left",
-    ))
+def results(count, total):
+    """Chỉ hiển thị số lượng, kể cả khi đầu ra được chuyển vào tệp."""
+    success(f"Kết quả {count}/{total} (đã ẩn mật khẩu)")

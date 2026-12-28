@@ -7,10 +7,12 @@
 [![hashcat](https://img.shields.io/badge/hashcat-%E2%89%A56.2-red.svg)](https://hashcat.net/hashcat/)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](#đóng-góp)
 
-**BruteForceWF** là bộ công cụ audit bảo mật WiFi dành cho mạng của chính bạn: quét các điểm truy cập xung quanh, capture PMKID hoặc EAPOL handshake, và crack offline bằng hashcat trên GPU. Dự án đi kèm bộ wordlist tiếng Việt được tuyển chọn theo thói quen đặt mật khẩu tại Việt Nam.
+**BruteForceWF** là bộ công cụ audit bảo mật WiFi dành cho mạng của chính bạn: quét các điểm truy cập xung quanh, capture PMKID hoặc EAPOL handshake, và crack offline bằng hashcat trên GPU. Các danh sách tiếng Việt trong kho Git được loại khỏi gói xuất bằng `git archive`.
 
 > [!WARNING]
 > **Chỉ sử dụng trên mạng bạn sở hữu hoặc được uỷ quyền bằng văn bản.** Truy cập WiFi của người khác là hành vi vi phạm pháp luật (tại Việt Nam: Điều 289 Bộ luật Hình sự). Mục đích duy nhất của công cụ này là kiểm tra xem mật khẩu mạng nhà bạn có đủ mạnh hay không.
+
+**Bảo vệ dữ liệu** — Đọc [SECURITY.md](SECURITY.md) trước khi chạy với quyền cao hoặc chia sẻ đầu ra.
 
 ## Mục lục
 
@@ -35,7 +37,7 @@
 - **Điều phối hashcat nhiều tầng** — dictionary, rules, mask số và hybrid, dừng ngay khi bẻ được mật khẩu.
 - **Wordlist tiếng Việt** — 405 nghìn mật khẩu WiFi thực tế, ngày sinh, tên riêng và mật khẩu phổ biến.
 - **Wordlist cá nhân hoá** — `gen_wordlist.py` sinh biến thể từ tên, số điện thoại, ngày sinh của chính bạn.
-- **Giao diện terminal thân thiện** — bảng quét AP, kế hoạch tấn công và panel kết quả khi cài [`rich`](https://github.com/Textualize/rich) (tuỳ chọn, tự fallback plain text nếu thiếu).
+- **Giao diện terminal thân thiện** — bảng quét AP, kế hoạch tấn công và tóm tắt kết quả khi cài [`rich`](https://github.com/Textualize/rich) (tuỳ chọn, tự fallback plain text nếu thiếu).
 - **Đa nền tảng** — capture trên mọi bản Linux; crack trên Windows hoặc Linux.
 
 ## Cách hoạt động
@@ -71,7 +73,7 @@ sudo apt install aircrack-ng hcxdumptool hcxtools
 sudo pacman -S aircrack-ng hcxdumptool hcxtools iw
 ```
 
-Tuỳ chọn — giao diện đẹp hơn với `rich` (bảng màu, panel kết quả, rule phân cách giai đoạn). Không bắt buộc: thiếu `rich`, công cụ tự động dùng plain text.
+Tuỳ chọn — giao diện đẹp hơn với `rich` (bảng màu, tóm tắt kết quả, rule phân cách giai đoạn). Không bắt buộc: thiếu `rich`, công cụ tự động dùng plain text.
 
 ```bash
 sudo pacman -S python-rich        # Arch
@@ -91,7 +93,7 @@ sudo apt install python3-rich     # Ubuntu / Debian
 sudo python3 audit.py
 ```
 
-`audit.py` thực hiện toàn bộ quy trình: quét các AP xung quanh (SSID, BSSID, kênh, band, signal, bảo mật), cho chọn mục tiêu theo số thứ tự, capture PMKID + EAPOL bằng `hcxdumptool`, fallback handshake nếu chưa đủ hash, lọc hash theo đúng BSSID mục tiêu rồi gọi `crack.py`. WiFi của máy sẽ tạm ngắt trong lúc capture và được khôi phục sau đó (NetworkManager).
+`audit.py` thực hiện toàn bộ quy trình: quét các AP xung quanh (SSID, BSSID, kênh, band, signal, bảo mật), cho chọn mục tiêu theo số thứ tự, capture PMKID + EAPOL bằng `hcxdumptool`, fallback handshake nếu chưa đủ hash, lọc hash theo đúng BSSID mục tiêu rồi gọi `crack.py`. Wi-Fi có thể bị ngắt. Hãy kiểm tra kết nối khi kết thúc.
 
 Chọn `a` (all) thay vì STT để capture **toàn bộ mạng WPA/WPA2 tìm thấy** (tự bỏ qua mạng mở/WEP/WPA3-only/Enterprise). Hash của tất cả mục tiêu được gộp vào một file `captures/all-targets-*.hc22000` và crack một lần; mục tiêu không bắt được hash sẽ được liệt kê ở cuối.
 
@@ -175,7 +177,7 @@ Các tuỳ chọn khác:
 
 ```powershell
 python crack.py capture.hc22000 --dry-run          # xem kế hoạch, không chạy
-python crack.py capture.hc22000 --show-only        # in mật khẩu đã crack trong potfile
+python crack.py capture.hc22000 --show-only        # chỉ hiện số lượng, ẩn mật khẩu
 python crack.py capture.hc22000 --phone            # thêm mask số điện thoại VN
 python crack.py capture.hc22000 --deep             # thêm rockyou+best64, hybrid (lâu)
 python crack.py capture.hc22000 --wordlist C:\lists\custom.txt --mask-lens 8,9
@@ -225,12 +227,7 @@ curl.exe -L -o wordlists/top-1m.txt https://raw.githubusercontent.com/danielmies
 
 > Các danh sách có nguồn gốc từ dữ liệu rò rỉ chỉ nên dùng để **audit thiết bị của chính bạn**, không phân phối lại. Mật khẩu mặc định của router Viettel/VNPT/FPT đời mới thường là chuỗi ngẫu nhiên in trên tem — wordlist gần như không bẻ được, và đó là dấu hiệu tốt.
 
-Kết quả được lưu trong `cracked.potfile` và in ra dạng:
-
-```
-[+] ĐÃ BẺ ĐƯỢC 1/1 hash
-    SSID: TestWiFi  |  pass: 12345678
-```
+Terminal chỉ hiện số lượng kết quả. Tệp `cracked.potfile` vẫn có thể chứa mật khẩu rõ. Tệp dữ liệu cá nhân đã tồn tại sẽ không bị ghi đè. Xem [hướng dẫn bảo vệ dữ liệu](SECURITY.md).
 
 ## Hiệu năng
 
@@ -257,11 +254,14 @@ BruteForceWF/
 ├── crack.py              # Orchestrator hashcat mode 22000
 ├── gen_wordlist.py       # Sinh wordlist cá nhân hoá
 ├── fetch_wordlists.py    # Tải + lọc wordlist từ nguồn công khai
+├── privacy.py            # Bảo vệ tệp riêng tư
+├── SECURITY.md           # Bảo vệ dữ liệu và báo cáo sự cố
+├── tests/                # Kiểm thử bằng dữ liệu giả
 ├── ui.py                 # Hiển thị Rich (tuỳ chọn) + fallback plain text
 ├── capture/
 │   ├── pmkid.sh          # Capture PMKID + EAPOL (hcxdumptool)
 │   └── handshake.sh      # Fallback handshake (airodump-ng)
-├── wordlists/            # Wordlist tiếng Việt đóng gói sẵn
+├── wordlists/            # Dữ liệu bị loại khỏi git archive
 ├── LICENSE               # MIT
 └── README.md
 ```
@@ -273,7 +273,7 @@ BruteForceWF/
 - Mật khẩu mạnh (dài, ngẫu nhiên) **không thể bẻ được** — đó chính là mục đích của audit: nếu công cụ tìm ra mật khẩu nhanh, mật khẩu của bạn đang yếu.
 - Không bắt được PMKID **không** đồng nghĩa AP an toàn; hãy thử handshake. Nếu handshake cũng không bắt được, kiểm tra lại kênh/BSSID/khoảng cách.
 - `--tot` của hcxdumptool tính bằng **phút**; Ctrl+C dừng sớm và file vẫn được giữ nguyên.
-- Sau capture, script tự đưa card về **managed mode** (xoá interface monitor phụ như `wlo1mon` nếu có). `audit.py` khôi phục NetworkManager tự động; nếu chạy riêng `capture/*.sh`, hãy chạy `sudo systemctl start NetworkManager` để có mạng trở lại.
+- Script chỉ thử khôi phục giao diện có tên ban đầu. Công cụ không tự dừng dịch vụ mạng toàn máy hay xóa giao diện phụ. Nếu thiết bị đổi tên, công việc có thể dừng và cần kiểm tra mạng thủ công.
 - Tăng tốc: dùng card rời có anten và đứng gần AP khi capture; khi crack, GPU NVIDIA rời nhanh hơn CPU hàng chục lần.
 
 ## Đóng góp

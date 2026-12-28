@@ -14,6 +14,7 @@ import time
 from pathlib import Path
 
 import ui
+from privacy import check_private_file
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -75,13 +76,6 @@ def find_tool(name, explicit=None):
     return None
 
 
-def decode_essid(hexstr):
-    try:
-        return bytes.fromhex(hexstr).decode("utf-8", "replace") or "<hidden>"
-    except ValueError:
-        return "<invalid>"
-
-
 def prepare_hashfile(capture, hcxpcapngtool, dry_run):
     ext = capture.suffix.lower()
     if ext in HASH_EXTS:
@@ -96,8 +90,8 @@ def prepare_hashfile(capture, hcxpcapngtool, dry_run):
             )
         ui.info(f"convert {capture.name} → {hashfile.name}")
         if not dry_run:
-            if hashfile.exists():
-                hashfile.unlink()
+            if hashfile.is_symlink() or hashfile.exists():
+                ui.fail("Tệp đầu ra đã tồn tại. Dừng để bảo vệ dữ liệu cũ.")
             subprocess.run([tool, "-o", str(hashfile), str(capture)], check=False)
     else:
         ui.fail(f"định dạng không hỗ trợ: {ext} (cần .pcapng/.pcap/.cap hoặc .hc22000)")
@@ -121,22 +115,17 @@ def show_cracked(hashcat, hashfile, known_hashes):
         text=True,
         errors="replace",
     )
-    found = {}
+    found = set()
     for line in result.stdout.splitlines():
         if line.startswith("WPA*") and ":" in line:
-            digest, plaintext = line.split(":", 1)
+            digest = line.partition(":")[0]
             if digest in known_hashes:
-                found[digest] = plaintext
+                found.add(digest)
     return found
 
 
 def print_results(found, hash_lines):
-    essids = {}
-    for line in hash_lines:
-        parts = line.split("*")
-        if len(parts) > 5:
-            essids[line] = decode_essid(parts[5])
-    ui.results(found, essids, len(set(hash_lines)))
+    ui.results(len(found), len(set(hash_lines)))
 
 
 def resolve_wordlists(explicit):
@@ -204,7 +193,10 @@ def run_stage(hashcat, label, args, hashfile, hash_lines):
     start = time.time()
     rc = None
     try:
-        rc = subprocess.run([hashcat] + args).returncode
+        # Tiến trình con có thể ghi mật khẩu thẳng ra terminal hoặc log.
+        rc = subprocess.run(
+            [hashcat] + args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+        ).returncode
     except KeyboardInterrupt:
         ui.warn("dừng giữa chừng — vẫn kiểm tra kết quả đã crack")
     elapsed = time.time() - start
@@ -224,11 +216,18 @@ def main():
     parser.add_argument("--mask-lens", default="8", help="độ dài mask số, vd 8 hoặc 8,9 (WPA tối thiểu 8, mặc định: 8)")
     parser.add_argument("--phone", action="store_true", help="thêm mask số điện thoại VN 10 số (~500M, ~40-70 phút trên GPU này)")
     parser.add_argument("--deep", action="store_true", help="thêm rockyou+best64 và hybrid word+số (lâu)")
-    parser.add_argument("--show-only", action="store_true", help="chỉ in kết quả đã crack từ potfile")
+    parser.add_argument("--show-only", action="store_true", help="chỉ hiển thị số lượng kết quả, ẩn mật khẩu")
     parser.add_argument("--dry-run", action="store_true", help="in kế hoạch tấn công, không chạy")
     parser.add_argument("--hashcat", help="đường dẫn hashcat.exe")
     parser.add_argument("--hcxpcapngtool", help="đường dẫn hcxpcapngtool.exe")
     args = parser.parse_args()
+    if os.name == "posix":
+        os.umask(0o077)
+    if not args.dry_run or args.show_only:
+        try:
+            check_private_file(POTFILE)
+        except OSError as exc:
+            ui.fail(f"Không thể bảo vệ tệp kết quả. {exc}")
 
     capture = Path(args.capture).expanduser()
     if not capture.is_file():
@@ -246,11 +245,7 @@ def main():
     hashfile, hash_lines = prepare_hashfile(capture, converter, args.dry_run)
 
     known_hashes = set(hash_lines)
-    unique_essids = {
-        decode_essid(line.split("*")[5]) for line in hash_lines if len(line.split("*")) > 5
-    }
-    if unique_essids:
-        ui.info(f"hash file: {len(known_hashes)} hash, SSID: {', '.join(sorted(unique_essids))}")
+    ui.info(f"Số bản ghi: {len(known_hashes)}")
 
     if args.show_only:
         found = show_cracked(hashcat, hashfile, known_hashes)
@@ -297,7 +292,7 @@ def main():
     ui.info(f"wordlists: {', '.join(wl.name for wl in wordlists)}")
     ui.info(f"{len(stages)} giai đoạn — dừng ngay khi crack được")
 
-    found = {}
+    found = set()
     total = len(stages)
     for index, (label, cmd) in enumerate(stages, 1):
         if len(found) == len(known_hashes):

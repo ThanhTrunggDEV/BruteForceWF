@@ -12,6 +12,8 @@ import argparse
 import sys
 from pathlib import Path
 
+from privacy import write_private_text
+
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
@@ -102,7 +104,12 @@ def main():
 
     out = Path(args.out).expanduser()
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text("\n".join(sorted(cleaned)) + "\n", encoding="utf-8", newline="\n")
+    try:
+        write_private_text(out, "\n".join(sorted(cleaned)) + "\n")
+    except FileExistsError:
+        sys.exit("[x] Tệp đã tồn tại. Dừng để tránh ghi đè dữ liệu cá nhân.")
+    except OSError as exc:
+        sys.exit(f"[x] Không lưu được dữ liệu cá nhân. {exc}")
     print(f"[+] {len(cleaned)} mật khẩu → {out}")
     if out.name == "personal.txt":
         print("    crack.py tự dùng file này trong chuỗi tấn công mặc định.")

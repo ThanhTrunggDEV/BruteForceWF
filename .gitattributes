@@ -1,6 +1,20 @@
 * text=auto
+.gitignore text eol=lf
+.gitattributes text eol=lf
 *.sh text eol=lf
 *.py text eol=lf
 *.md text eol=lf
 *.txt text eol=lf
 *.rule text eol=lf
+
+# Loại dữ liệu nhạy cảm khỏi git archive kể cả khi đã được Git theo dõi
+wordlists export-ignore
+captures export-ignore
+*.potfile* export-ignore
+*.hc22000* export-ignore
+*.pcap* export-ignore
+*.cap export-ignore
+*.cap.* export-ignore
+*.log export-ignore
+personal*.txt* export-ignore
+personal*.csv* export-ignore

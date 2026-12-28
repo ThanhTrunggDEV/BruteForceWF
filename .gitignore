@@ -1,15 +1,16 @@
 __pycache__/
 *.pyc
 
-# crack artifacts
-cracked.potfile
+# Dữ liệu cục bộ và các bản sao
+*.potfile*
+*.log
 captures/
-*.hc22000
-*.pcapng
-*.pcap
+*.hc22000*
+*.pcap*
 *.cap
+*.cap.*
 
-# wordlist lớn / dữ liệu cá nhân — không commit
-wordlists/rockyou.txt
-wordlists/top-1m.txt
-wordlists/personal.txt
+# Không thêm danh sách hoặc dữ liệu cá nhân mới vào Git
+wordlists/
+personal*.txt*
+personal*.csv*

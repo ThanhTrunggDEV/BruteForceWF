@@ -7,10 +7,12 @@
 [![hashcat](https://img.shields.io/badge/hashcat-%E2%89%A56.2-red.svg)](https://hashcat.net/hashcat/)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](#contributing)
 
-**BruteForceWF** is a WiFi security audit toolkit for your own network: scan nearby access points, capture the PMKID or EAPOL handshake, and crack offline with hashcat on a GPU. It ships with Vietnamese wordlists tuned for password habits in Vietnam.
+**BruteForceWF** is a WiFi security audit toolkit for your own network: scan nearby access points, capture the PMKID or EAPOL handshake, and crack offline with hashcat on a GPU. The Git repository includes Vietnamese wordlists. Git archives exclude them.
 
 > [!WARNING]
 > **Use only on networks you own or have written authorization for.** Accessing someone else's WiFi is a criminal offence (in Vietnam: Article 289 of the Penal Code). The sole purpose of this tool is to check whether your own home network password is strong enough.
+
+**Data privacy** — Read [SECURITY.md](SECURITY.md) before running privileged code or sharing output. On Linux, existing output directories and result files must belong to the effective user with modes 700 and 600 respectively. Files created as root remain owned by root.
 
 ## Table of contents
 
@@ -35,7 +37,7 @@
 - **Multi-stage hashcat orchestration** — dictionary, rules, numeric masks and hybrid attacks, stopping as soon as the password is recovered.
 - **Vietnamese wordlists** — 405k real WiFi passwords, birthdays, given names and common passwords.
 - **Personalized wordlists** — `gen_wordlist.py` generates mutations from your own names, phone numbers and birthdays.
-- **Friendly terminal UI** — AP scan table, attack plan and result panel when [`rich`](https://github.com/Textualize/rich) is installed (optional; falls back to plain text automatically).
+- **Friendly terminal UI** — AP scan table, attack plan and result summary when [`rich`](https://github.com/Textualize/rich) is installed (optional; falls back to plain text automatically).
 - **Cross-platform** — capture on any Linux distribution; crack on Windows or Linux.
 
 ## How it works
@@ -71,7 +73,7 @@ sudo apt install aircrack-ng hcxdumptool hcxtools
 sudo pacman -S aircrack-ng hcxdumptool hcxtools iw
 ```
 
-Optional — a richer terminal UI with `rich` (colored tables, result panel, stage separators). Not required: without `rich`, everything falls back to plain text.
+Optional — a richer terminal UI with `rich` (colored tables, result summary, stage separators). Not required: without `rich`, everything falls back to plain text.
 
 ```bash
 sudo pacman -S python-rich        # Arch
@@ -91,7 +93,7 @@ sudo apt install python3-rich     # Ubuntu / Debian
 sudo python3 audit.py
 ```
 
-`audit.py` runs the whole workflow: it scans nearby APs (SSID, BSSID, channel, band, signal, security), lets you choose a target by index, captures PMKID + EAPOL with `hcxdumptool`, falls back to a handshake when no usable hash was produced, filters hashes down to the target BSSID, and then invokes `crack.py`. Your WiFi is temporarily interrupted during capture and restored afterwards (NetworkManager).
+`audit.py` runs the whole workflow: it scans nearby APs (SSID, BSSID, channel, band, signal, security), lets you choose a target by index, captures PMKID + EAPOL with `hcxdumptool`, falls back to a handshake when no usable hash was produced, filters hashes down to the target BSSID, and then invokes `crack.py`. Wi-Fi may be interrupted. Check connectivity afterwards.
 
 Main options:
 
@@ -170,7 +172,7 @@ Other options:
 
 ```powershell
 python crack.py capture.hc22000 --dry-run          # show the plan, run nothing
-python crack.py capture.hc22000 --show-only        # print passwords already cracked in the potfile
+python crack.py capture.hc22000 --show-only        # show counts only, with passwords hidden
 python crack.py capture.hc22000 --phone            # add Vietnamese phone-number masks
 python crack.py capture.hc22000 --deep             # add rockyou+best64, hybrid (slow)
 python crack.py capture.hc22000 --wordlist C:\lists\custom.txt --mask-lens 8,9
@@ -220,12 +222,7 @@ curl.exe -L -o wordlists/top-1m.txt https://raw.githubusercontent.com/danielmies
 
 > Lists originating from leaked data should only be used to **audit your own devices** and must not be redistributed. Default passwords on recent Viettel/VNPT/FPT routers are usually random strings printed on a sticker — wordlists cannot crack those, which is a good sign.
 
-Results are stored in `cracked.potfile` and printed as:
-
-```
-[+] ĐÃ BẺ ĐƯỢC 1/1 hash
-    SSID: TestWiFi  |  pass: 12345678
-```
+The result summary only shows counts. The wrapper suppresses raw output and diagnostics from the password recovery process. The `cracked.potfile` file can still contain plaintext passwords. Existing personal lists are protected from overwrites. Keep these files private.
 
 ## Performance
 
@@ -252,11 +249,14 @@ BruteForceWF/
 ├── crack.py              # hashcat mode 22000 orchestrator
 ├── gen_wordlist.py       # Personalized wordlist generator
 ├── fetch_wordlists.py    # Download + filter wordlists from public sources
+├── privacy.py            # Private file handling
+├── SECURITY.md           # Data protection and reporting
+├── tests/                # Tests with synthetic data
 ├── ui.py                 # Rich UI (optional) + plain-text fallback
 ├── capture/
 │   ├── pmkid.sh          # PMKID + EAPOL capture (hcxdumptool)
 │   └── handshake.sh      # Handshake fallback (airodump-ng)
-├── wordlists/            # Bundled Vietnamese wordlists
+├── wordlists/            # Data excluded from git archive
 ├── LICENSE               # MIT
 └── README.md
 ```
@@ -268,7 +268,7 @@ BruteForceWF/
 - Strong (long, random) passwords **cannot** be recovered — that is the point of the audit: if the tool finds your password quickly, it was weak.
 - Failing to capture a PMKID does **not** mean the AP is safe; try the handshake. If the handshake cannot be captured either, re-check the channel/BSSID/distance.
 - hcxdumptool's `--tot` is expressed in **minutes**; Ctrl+C stops early and the file is preserved.
-- After capture, scripts restore the card to **managed mode** (removing an auxiliary monitor interface such as `wlo1mon` if present). `audit.py` restores NetworkManager automatically; if you run `capture/*.sh` standalone, run `sudo systemctl start NetworkManager` to regain connectivity.
+- Cleanup only considers the original interface name. Scripts do not stop network services globally or delete auxiliary interfaces. A renamed adapter can interrupt the operation and require manual review.
 - Speed tips: use an external card with an antenna and stand close to the AP during capture; for cracking, a discrete NVIDIA GPU is orders of magnitude faster than a CPU.
 
 ## Contributing

@@ -37,8 +37,12 @@ umask 077
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT_DIR="$ROOT/captures"
-mkdir -p "$OUT_DIR"
-chmod 700 "$OUT_DIR" 2>/dev/null || true
+mkdir -m 700 -- "$OUT_DIR" 2>/dev/null || {
+  if [[ -L "$OUT_DIR" || ! -d "$OUT_DIR" || "$(stat -c '%u:%a' -- "$OUT_DIR")" != "$EUID:700" ]]; then
+    echo "[x] Thư mục dữ liệu không an toàn. Giữ nguyên quyền truy cập hiện có." >&2
+    exit 1
+  fi
+}
 STAMP="$(date +%Y%m%d-%H%M%S)"
 OUT="$OUT_DIR/pmkid-$STAMP.pcapng"
 
@@ -49,25 +53,15 @@ monitor_list() {
 restore_iface() {
   local base="$1"
   local protected="$2"
-  local mon
-  if ! iw dev "$base" info >/dev/null 2>&1; then
+  # Không xóa hay đổi cấu hình giao diện khác, kể cả khi nó vừa xuất hiện.
+  if grep -Fxq -- "$base" <<< "$protected"; then
     return 0
   fi
-  for mon in $(monitor_list); do
-    if [[ "$mon" == "$base" ]]; then
-      continue
-    fi
-    if grep -qx "$mon" <<< "$protected"; then
-      continue
-    fi
-    ip link set "$mon" down 2>/dev/null || true
-    iw dev "$mon" del 2>/dev/null || true
-  done
   if iw dev "$base" info 2>/dev/null | grep -q 'type monitor'; then
     ip link set "$base" down 2>/dev/null || true
     iw dev "$base" set type managed 2>/dev/null || true
+    ip link set "$base" up 2>/dev/null || true
   fi
-  ip link set "$base" up 2>/dev/null || true
 }
 
 OLD_MON="$(monitor_list)"
@@ -83,13 +77,6 @@ trap cleanup EXIT
 if ! command -v hcxdumptool >/dev/null; then
   echo "[x] thiếu hcxdumptool. Kali: apt install hcxdumptool hcxtools" >&2
   exit 1
-fi
-
-rfkill unblock wifi 2>/dev/null || true
-# PMKID hoạt động tốt hơn khi không có NetworkManager/wpa_supplicant tranh card.
-# Lưu ý: lệnh này ngắt WiFi hiện tại của máy.
-if command -v airmon-ng >/dev/null; then
-  airmon-ng check kill >/dev/null 2>&1 || true
 fi
 
 HCX_VER="$(hcxdumptool -v 2>/dev/null | awk 'NR==1{print $2}')"

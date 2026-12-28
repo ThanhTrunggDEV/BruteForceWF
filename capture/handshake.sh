@@ -44,8 +44,12 @@ esac
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT_DIR="$ROOT/captures"
-mkdir -p "$OUT_DIR"
-chmod 700 "$OUT_DIR" 2>/dev/null || true
+mkdir -m 700 -- "$OUT_DIR" 2>/dev/null || {
+  if [[ -L "$OUT_DIR" || ! -d "$OUT_DIR" || "$(stat -c '%u:%a' -- "$OUT_DIR")" != "$EUID:700" ]]; then
+    echo "[x] Thư mục dữ liệu không an toàn. Giữ nguyên quyền truy cập hiện có." >&2
+    exit 1
+  fi
+}
 STAMP="$(date +%Y%m%d-%H%M%S)"
 
 for tool in airodump-ng aireplay-ng aircrack-ng; do
@@ -59,28 +63,16 @@ monitor_list() {
 restore_iface() {
   local base="$1"
   local protected="$2"
-  local mon
-  if ! iw dev "$base" info >/dev/null 2>&1; then
+  # Không xóa hay đổi cấu hình giao diện khác, kể cả khi nó vừa xuất hiện.
+  if grep -Fxq -- "$base" <<< "$protected"; then
     return 0
   fi
-  for mon in $(monitor_list); do
-    if [[ "$mon" == "$base" ]]; then
-      continue
-    fi
-    if grep -qx "$mon" <<< "$protected"; then
-      continue
-    fi
-    ip link set "$mon" down 2>/dev/null || true
-    iw dev "$mon" del 2>/dev/null || true
-  done
   if iw dev "$base" info 2>/dev/null | grep -q 'type monitor'; then
     ip link set "$base" down 2>/dev/null || true
     iw dev "$base" set type managed 2>/dev/null || true
+    ip link set "$base" up 2>/dev/null || true
   fi
-  ip link set "$base" up 2>/dev/null || true
 }
-
-airmon-ng check kill >/dev/null 2>&1 || true
 
 OLD_MON="$(monitor_list)"
 MON=""
@@ -104,21 +96,12 @@ stop_dump() {
 
 cleanup() {
   stop_dump
-  if [[ -n "$MON" ]]; then
-    airmon-ng stop "$MON" >/dev/null 2>&1 || true
-  fi
   restore_iface "$IFACE" "$OLD_MON"
 }
 trap cleanup EXIT
 
 airmon-ng start "$IFACE" >/dev/null 2>&1 || true
 MON=""
-for candidate in $(monitor_list); do
-  if ! grep -qx "$candidate" <<< "$OLD_MON"; then
-    MON="$candidate"
-    break
-  fi
-done
 if [[ -z "$MON" ]]; then
   if iw dev "$IFACE" info 2>/dev/null | grep -q 'type monitor'; then
     MON="$IFACE"
